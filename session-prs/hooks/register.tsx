@@ -1,16 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import { addPrs, findPrs, githubBase, groupByRepo, linkHint } from './prs'
+import { addPrs, createsPr, findPrs, githubBase, groupByRepo, linkHint } from './prs'
 
 const prs = atom({ plugin: 'session-prs', key: 'prs' } as const, [])
 
 export const register: Register = on => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
-    if (ran.deny !== undefined || !/\bgh\s+pr\s+create\b/.test(e.command)) return ran
+    if (ran.deny !== undefined || !createsPr(e.command)) return ran
 
-    const found = findPrs(ran.text ?? '')
+    const found = findPrs(ran.text ?? '').slice(0, 1)
     if (found.length > 0) {
       await update($, prs, known => addPrs(known, found))
     }

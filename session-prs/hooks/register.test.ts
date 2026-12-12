@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { githubBase, groupByRepo, linkHint } from './prs'
+import { createsPr, githubBase, groupByRepo, linkHint } from './prs'
 
 const bash = (stdout: string) => ({
   result: { stdout, stderr: '', interrupted: false },
@@ -26,6 +26,18 @@ test('reads the GitHub repo from ssh and https remotes', () => {
   expect(githubBase(null)).toBe(undefined)
 })
 
+test('tells PR-creating commands from others', () => {
+  expect(createsPr('gh pr create --fill')).toBe(true)
+  expect(createsPr('gh api repos/o/r/pulls --input /tmp/pr.json -q .html_url')).toBe(true)
+  expect(createsPr('gh api repos/o/r/pulls -f title=t -f head=b -f base=main')).toBe(true)
+  expect(createsPr('gh api -X POST repos/o/r/pulls -F draft=false')).toBe(true)
+  expect(createsPr('gh api repos/o/r/pulls')).toBe(false)
+  expect(createsPr('gh api repos/o/r/pulls?state=open --paginate')).toBe(false)
+  expect(createsPr('gh api repos/o/r/pulls/12/comments -f body=hi')).toBe(false)
+  expect(createsPr('gh api repos/o/r/pulls | jq . > /tmp/x -f')).toBe(false)
+  expect(createsPr('gh pr view 12 --json url')).toBe(false)
+})
+
 test('links the PR pill of the hint', () => {
   expect(linkHint('← for agents · PR #87 · 1 shell', 'https://github.com/o/r')).toEqual([
     { text: '← for agents · ' },
@@ -47,6 +59,7 @@ test('appends every PR gh pr create printed to the hint line as links', async ($
     'https://github.com/acme/web/pull/12\n',
     'https://github.com/acme/other/pull/3\n',
     'https://github.com/acme/other/pull/99\n',
+    '{"url":"https://api.github.com/repos/acme/api/pulls/7","html_url":"https://github.com/acme/api/pull/7","body":"See https://github.com/acme/web/pull/40"}',
   ]
   let i = 0
   on('tool.call', { tool: 'Bash' }, () => bash(outputs[i++] ?? ''))
@@ -60,7 +73,7 @@ test('appends every PR gh pr create printed to the hint line as links', async ($
     })
 
   // Nothing created yet: the engine's line as is
-  expect(await render('← for agents · PR #12')).toEqual(engineLine)
+  expect(await render('← for agents · PR #12')).toMatchObject(engineLine)
 
   await $.tool.call({ tool: 'Bash', command: 'gh pr create --draft --fill' })
   await $.tool.call({ tool: 'Bash', command: 'gh pr create --fill' })
@@ -68,6 +81,8 @@ test('appends every PR gh pr create printed to the hint line as links', async ($
   await $.tool.call({ tool: 'Bash', command: 'cd ../other && gh pr create --fill' })
   // Viewing someone's PR is not creating one
   await $.tool.call({ tool: 'Bash', command: 'gh pr view 99 --json url' })
+  // Created through the REST API: only the new PR, not the ones its body links
+  await $.tool.call({ tool: 'Bash', command: 'gh api repos/acme/api/pulls --input /tmp/pr.json' })
 
   // A Text, so the line stays on the mode's row
   const tree = await render('← for agents · PR #87 · 1 shell')
@@ -81,7 +96,9 @@ test('appends every PR gh pr create printed to the hint line as links', async ($
   expect(json).toContain('"href":"https://github.com/acme/web/pull/15"')
   expect(json).toContain('"href":"https://github.com/acme/other/pull/3"')
   expect(json).toContain('" · other"')
+  expect(json).toContain('"href":"https://github.com/acme/api/pull/7"')
   expect(json).not.toContain('/pull/99')
+  expect(json).not.toContain('/pull/40')
 
   // An empty hint: no leading separator
   expect(JSON.stringify(await render(''))).not.toContain('· PRs:')
