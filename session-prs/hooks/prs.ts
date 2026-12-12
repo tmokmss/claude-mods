@@ -9,6 +9,11 @@ export const findPrs = (text: string): Pr[] =>
     url: m[0],
   }))
 
+// `gh pr create`, or `gh api` POSTing to a repo's `/pulls`
+export const createsPr = (command: string): boolean =>
+  /\bgh\s+pr\s+create\b/.test(command) ||
+  /\bgh\s+api\s+(?=[^|;&]*\/pulls(?:[\s'"]|$))(?=[^|;&]*(?:--input|\s-[fF]\s|--(?:raw-)?field\b|(?:-X|--method)\s+POST))/.test(command)
+
 export const addPrs = (known: readonly Pr[], found: readonly Pr[]): Pr[] => {
   const all = [...known]
   for (const pr of found) {
